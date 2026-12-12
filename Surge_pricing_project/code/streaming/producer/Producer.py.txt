@@ -1,0 +1,59 @@
+import sys, time
+import numpy as np
+import pandas as pd
+from confluent_kafka import Producer
+
+start_day = sys.argv[1]          # e.g. 2026-09-14
+days = float(sys.argv[2])        # how many days to replay
+speed = float(sys.argv[3])       # 1440 = one day plays in 1 minute
+
+df = pd.read_parquet("/work/data/uber_week_clean.parquet",
+                     columns=["request_datetime", "pickup_datetime", "PULocationID"])
+start = pd.Timestamp(start_day)
+end = start + pd.Timedelta(days=days)
+df = df[(df.request_datetime >= start) & (df.request_datetime < end)]
+print("trips selected:", len(df), flush=True)
+
+def to_ms(s):
+    return ((s - pd.Timestamp("1970-01-01")) // pd.Timedelta("1ms")).to_numpy()
+
+zone = df.PULocationID.to_numpy()
+ts = np.concatenate([to_ms(df.request_datetime), to_ms(df.pickup_datetime)])
+kind = np.concatenate([np.zeros(len(df), dtype=np.int8), np.ones(len(df), dtype=np.int8)])
+zone = np.concatenate([zone, zone])
+
+# about 5% of events arrive late (5 to 60 seconds after they happened)
+rng = np.random.default_rng(42)
+late = rng.random(len(ts)) < 0.05
+delay = np.where(late, rng.integers(5000, 60000, len(ts)), 0)
+emit = ts + delay
+
+order = np.argsort(emit, kind="stable")
+ts, kind, zone, emit = ts[order], kind[order], zone[order], emit[order]
+print("events to send:", len(ts), "| late events:", int(late.sum()), flush=True)
+
+p = Producer({"bootstrap.servers": "kafka:19092", "linger.ms": 2,
+              "queue.buffering.max.messages": 1000000})
+names = ["request", "pickup"]
+t0 = emit[0]
+wall0 = time.time()
+open("/work/results/replay_start.txt", "w").write("%f %d %f" % (wall0, t0, speed))
+
+for i in range(len(ts)):
+    if i % 50 == 0:
+        wait = wall0 + (emit[i] - t0) / 1000.0 / speed - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        p.poll(0)
+    value = '{"type":"%s","zone":%d,"ts":%d}' % (names[kind[i]], zone[i], ts[i])
+    while True:
+        try:
+            p.produce("trip-events", key=str(zone[i]), value=value)
+            break
+        except BufferError:
+            p.poll(0.1)
+    if i % 100000 == 0:
+        print("sent", i, flush=True)
+
+p.flush()
+print("DONE, sent", len(ts), "events", flush=True)
