@@ -6,11 +6,11 @@ The pipeline replays real New York City Uber trips into Apache Kafka, computes a
  
 > The pricing rule is a simplified teaching model. It is not Uber's algorithm.
  
-<img src="C:\Users\Nawres\Desktop\Master Big Data Analytics\S2\Introduction to Big Data\Final project\Surge_pricing_project\images" width="400" alt="Live dashboard showing the top zones by surge and the city-wide average">
+<img src="images/dashboard.png" width="800" alt="Live dashboard showing the top zones by surge and the city-wide average">
  
 ## 🏗️ Architecture
  
-<img src="C:\Users\Nawres\Desktop\Master Big Data Analytics\S2\Introduction to Big Data\Final project\Surge_pricing_project\images" width="400" alt="Trip data flows through a Python producer, Kafka, Flink SQL and back to Kafka">
+<img src="images/architecture.png" width="800" alt="Trip data flows through a Python producer, Kafka, Flink SQL and back to Kafka">
  
 ## 📊 Key results
  
